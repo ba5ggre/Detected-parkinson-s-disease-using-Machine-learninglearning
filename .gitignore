@@ -1,0 +1,15 @@
+.venv/
+venv/
+__pycache__/
+
+build/
+dist/
+*.spec
+*.exe
+
+
+parkinson_medical.db
+.env
+
+.idea/
+.DS_Store

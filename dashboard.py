@@ -44,10 +44,18 @@
 #
 #
 # def get_features(gap_data, fs=30.0):
+#     # Fix triệt để lỗi sập luồng: Nếu FPS quá thấp do máy lag, ép FPS ảo để thuật toán không bị crash
+#     if fs <= 0: fs = 30.0
+#
 #     gap_median = medfilt(gap_data, kernel_size=5)
 #
-#     # Lọc low-pass tần số 10Hz giống hệt file 8
-#     b, a = butter(5, 10 / (0.5 * fs), btype='low')
+#     # Tính Nyquist và ép giới hạn tần số cắt (Cutoff)
+#     nyq = 0.5 * fs
+#     cutoff = 10.0
+#     if cutoff >= nyq:
+#         cutoff = nyq * 0.95  # Ép cutoff luôn bé hơn Nyquist để tránh lỗi ValueError "0 < Wn < 1"
+#
+#     b, a = butter(5, cutoff / nyq, btype='low')
 #     gap_clean = filtfilt(b, a, gap_median)
 #
 #     N = len(gap_clean)
@@ -78,7 +86,6 @@
 #         self.x_data = np.arange(0, self.max_points)
 #         self.y_data = np.zeros(self.max_points)
 #
-#         # Biến lưu trữ kết quả đầu ra
 #         self.final_hz = 0.0
 #         self.final_amp = 0.0
 #         self.final_score = 0.0
@@ -90,20 +97,17 @@
 #         self.grid_columnconfigure(1, weight=1)
 #         self.grid_rowconfigure(0, weight=1)
 #
-#         # --- CỘT TRÁI: KHUNG CAMERA LÂM SÀNG ---
 #         self.video_frame = ctk.CTkFrame(self)
 #         self.video_frame.grid(row=0, column=0, padx=10, pady=10, sticky="nsew")
 #         self.video_label = ctk.CTkLabel(self.video_frame, text="Camera Offline", font=("Arial", 20))
 #         self.video_label.pack(expand=True, fill="both")
 #
-#         # --- CỘT PHẢI: ĐỒ THỊ VÀ KHU VỰC ĐIỀU KHIỂN ---
 #         self.right_frame = ctk.CTkFrame(self, fg_color="transparent")
 #         self.right_frame.grid(row=0, column=1, padx=10, pady=10, sticky="nsew")
 #         self.right_frame.grid_columnconfigure(0, weight=1)
 #         self.right_frame.grid_rowconfigure(0, weight=1)
 #         self.right_frame.grid_rowconfigure(1, weight=1)
 #
-#         # Đồ thị sóng cuộn thời gian thực
 #         self.graph_frame = ctk.CTkFrame(self.right_frame)
 #         self.graph_frame.grid(row=0, column=0, padx=0, pady=(0, 10), sticky="nsew")
 #         ctk.CTkLabel(self.graph_frame, text="TÍN HIỆU RUNG THỜI GIAN THỰC", font=("Arial", 14, "bold"),
@@ -125,7 +129,6 @@
 #         self.canvas = FigureCanvasTkAgg(self.fig, master=self.graph_frame)
 #         self.canvas.get_tk_widget().pack(fill="both", expand=True, padx=5, pady=5)
 #
-#         # Form điều khiển
 #         self.control_frame = ctk.CTkFrame(self.right_frame)
 #         self.control_frame.grid(row=1, column=0, padx=0, pady=0, sticky="nsew")
 #
@@ -177,8 +180,6 @@
 #     def process_ai_thread(self):
 #         cap = cv2.VideoCapture(0)
 #         mp_hands = mp.solutions.hands
-#
-#         # BÊ Y NGUYÊN CẤU HÌNH TỪ FILE 8 SANG
 #         hands = mp_hands.Hands(max_num_hands=1, min_detection_confidence=0.5)
 #         mp_draw = mp.solutions.drawing_utils
 #
@@ -217,37 +218,39 @@
 #                     if px_w > 0:
 #                         r_coeff = A_COEFF * px_w + B_COEFF
 #                         gap_mm = max(0, dist_px * r_coeff - OFFSET_MM)
-#
 #                         if self.is_recording:
 #                             gap_buffer.append(gap_mm)
-#
 #                         wave_val = gap_mm - np.mean(gap_buffer) if len(gap_buffer) > 0 else 0
 #
+#             # KHỐI LỆNH TRY-EXCEPT BẢO VỆ LUỒNG TRÁNH ĐỘT TỬ
 #             if self.is_recording and len(gap_buffer) >= 150:
-#                 duration = time.time() - thread_start_time
-#                 real_fs = 150 / duration if duration > 0 else 30.0
-#                 feats = get_features(gap_buffer, fs=real_fs)
+#                 try:
+#                     duration = time.time() - thread_start_time
+#                     real_fs = 150 / duration if duration > 0 else 30.0
+#                     feats = get_features(gap_buffer, fs=real_fs)
 #
-#                 if MODEL and SCALER:
-#                     feats_df = pd.DataFrame([feats], columns=['Hz_Peaks', 'Hz_FFT', 'Amplitude_mm'])
-#                     feats_scaled = SCALER.transform(feats_df)
-#                     prob = MODEL.predict_proba(feats_scaled)[0]
-#                     label = MODEL.predict(feats_scaled)[0]
+#                     if MODEL and SCALER:
+#                         feats_df = pd.DataFrame([feats], columns=['Hz_Peaks', 'Hz_FFT', 'Amplitude_mm'])
+#                         feats_scaled = SCALER.transform(feats_df)
+#                         prob = MODEL.predict_proba(feats_scaled)[0]
+#                         label = MODEL.predict(feats_scaled)[0]
 #
-#                     self.final_hz, self.final_amp = feats[0], feats[2]
-#                     self.final_score = prob[1] * 100
-#                     hz_display, amp_display = f"{self.final_hz:.1f}", f"{self.final_amp:.1f}"
+#                         self.final_hz, self.final_amp = feats[0], feats[2]
+#                         self.final_score = prob[1] * 100
+#                         hz_display, amp_display = f"{self.final_hz:.1f}", f"{self.final_amp:.1f}"
 #
-#                     if label == 1:
-#                         status_text, status_color = f"CẢNH BÁO: PARKINSON ({self.final_score:.1f}%)", "#e74c3c"
-#                     else:
-#                         status_text, status_color = f"BÌNH THƯỜNG ({prob[0] * 100:.1f}%)", "#2ecc71"
+#                         if label == 1:
+#                             status_text, status_color = f"CẢNH BÁO: PARKINSON ({self.final_score:.1f}%)", "#e74c3c"
+#                         else:
+#                             status_text, status_color = f"BÌNH THƯỜNG ({prob[0] * 100:.1f}%)", "#2ecc71"
 #
-#                     # IN LOG RA TERMINAL CHO ÔNG Y TÂM THEO DÕI
-#                     print(
-#                         f"👉 DASHBOARD LOG | FPS: {real_fs:.2f} | Hz_P: {feats[0]:.2f}, Hz_F: {feats[1]:.2f}, Amp: {feats[2]:.2f} mm | KQ: {label}")
-#
-#                 self.is_recording = False
+#                         print(
+#                             f"👉 DASHBOARD LOG | FPS: {real_fs:.2f} | Hz_P: {feats[0]:.2f}, Hz_F: {feats[1]:.2f}, Amp: {feats[2]:.2f} mm")
+#                 except Exception as e:
+#                     print(f"⚠️ Lỗi phân tích tín hiệu (do máy lag): {e}")
+#                     status_text, status_color = "LỖI LẤY MẪU - XIN ĐO LẠI", "red"
+#                 finally:
+#                     self.is_recording = False  # Dù thành công hay lỗi thì cũng dừng ghi để bác sĩ làm tiếp
 #
 #             img_pil = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 #             imgtk = ctk.CTkImage(light_image=img_pil, dark_image=img_pil, size=(640, 480))
@@ -304,7 +307,8 @@
 #         if self.is_running:
 #             self.is_running = False
 #             self.is_recording = False
-#             self.video_label.configure(image="", text="Đã kết thúc đo.\nĐang chờ Bác sĩ xác nhận...")
+#             # FIX CẢNH BÁO CTK: Thay image="" thành image=None
+#             self.video_label.configure(image=None, text="Đã kết thúc đo.\nĐang chờ Bác sĩ xác nhận...")
 #             self.status_label.configure(text="ĐANG CHỜ XÁC NHẬN", text_color="orange")
 #             self.btn_camera.configure(state="normal")
 #             self.btn_record.configure(state="disabled")
@@ -354,7 +358,9 @@
 #         btn_save_db.grid(row=0, column=0, padx=5)
 #         btn_export_pdf = ctk.CTkButton(btn_frame, text="Xuất Hồ sơ (PDF)", fg_color="#e67e22", hover_color="#d35400",
 #                                        command=lambda: self.handle_decision(popup, p_conductor, p_name, p_age, p_gender,
-#                                                                             export_pdf=True))
+#                                                              diện chính (Source 2) và file quản lý cơ sở dữ liệu (Source 3).
+#
+# Có một "cái bẫy" cực kỳ nguy hiểm đối với cơ sở dữ liệu SQLite khi dùng PyInstaller mà ông cần phải tránh, tôi sẽ hướng dẫn xử lý triệt để ngay dưới đây.                export_pdf=True))
 #         btn_export_pdf.grid(row=0, column=1, padx=5)
 #
 #     def handle_decision(self, popup, p_conductor, p_name, p_age, p_gender, export_pdf):
@@ -553,6 +559,7 @@
 # if __name__ == "__main__":
 #     app = ParkinsonDashboard()
 #     app.mainloop()
+
 import customtkinter as ctk
 import cv2
 import threading
@@ -562,6 +569,7 @@ import pandas as pd
 import pickle
 import math
 import time
+import sys  # Đã thêm sys để xử lý đường dẫn PyInstaller
 from PIL import Image
 import mediapipe as mp
 import matplotlib.pyplot as plt
@@ -583,15 +591,29 @@ ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("blue")
 
 # ==========================================
+# HÀM TÌM ĐƯỜNG DẪN CHUẨN CHO PYINSTALLER
+# ==========================================
+def resource_path(relative_path):
+    """ Lấy đường dẫn tuyệt đối tới tài nguyên, hoạt động cho cả lúc code và lúc chạy file thực thi """
+    try:
+        # PyInstaller tạo ra một thư mục tạm và lưu đường dẫn trong _MEIPASS
+        base_path = sys._MEIPASS
+    except Exception:
+        base_path = os.path.abspath(".")
+    return os.path.join(base_path, relative_path)
+
+
+# ==========================================
 # KHAI BÁO HẰNG SỐ & LOAD MÔ HÌNH AI
 # ==========================================
 A_COEFF, B_COEFF = -9.72e-4, 0.86
 OFFSET_MM = 18.0
 
 try:
-    with open('parkinson_model.pkl', 'rb') as f:
+    # Đã bọc resource_path để file .exe nhận diện được model
+    with open(resource_path('parkinson_model.pkl'), 'rb') as f:
         MODEL = pickle.load(f)
-    with open('scaler.pkl', 'rb') as f:
+    with open(resource_path('scaler.pkl'), 'rb') as f:
         SCALER = pickle.load(f)
 except Exception as e:
     print(f"LỖI: Không tìm thấy file model hoặc scaler. Vui lòng kiểm tra lại! ({e})")

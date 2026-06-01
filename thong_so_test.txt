@@ -1,0 +1,9 @@
+👉 FPS thực tế: 28.18 | Trích xuất: Hz_Peaks=1.50, Hz_FFT=1.50, Amplitude=171.74 mm
+👉 FPS thực tế: 28.44 | Trích xuất: Hz_Peaks=0.57, Hz_FFT=0.57, Amplitude=75.63 mm
+👉 FPS thực tế: 30.49 | Trích xuất: Hz_Peaks=1.42, Hz_FFT=1.42, Amplitude=161.41 mm
+👉 FPS thực tế: 30.50 | Trích xuất: Hz_Peaks=1.02, Hz_FFT=0.61, Amplitude=60.51 mm
+👉 FPS thực tế: 30.51 | Trích xuất: Hz_Peaks=1.63, Hz_FFT=1.42, Amplitude=164.57 mm
+👉 FPS thực tế: 30.48 | Trích xuất: Hz_Peaks=3.66, Hz_FFT=3.86, Amplitude=108.20 mm
+👉 FPS thực tế: 29.31 | Trích xuất: Hz_Peaks=1.95, Hz_FFT=1.17, Amplitude=84.43 mm
+👉 FPS thực tế: 30.44 | Trích xuất: Hz_Peaks=2.03, Hz_FFT=0.61, Amplitude=61.30 mm
+FPS thực tế: 30.61 | Trích xuất: Hz_Peaks=1.63, Hz_FFT=1.84, Amplitude=132.57 mm
